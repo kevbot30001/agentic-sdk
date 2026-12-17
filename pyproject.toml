@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentic-sdk"
+version = "0.1.0"
+description = "Shared contracts, agent wrapper, report validation, and model adapter for Agentic services."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "aiosqlite>=0.20,<1",
+  "asyncpg>=0.32,<0.33",
+  "fastapi>=0.168,<0.169",
+  "httpx>=0.29,<0.30",
+  "jsonschema>=4.26,<5",
+  "pydantic>=2.14,<3",
+  "sqlalchemy[asyncio]>=2.1,<3",
+  "uvicorn>=0.57,<0.58",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10",
+  "ruff>=0.17,<0.18",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentic_sdk"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
