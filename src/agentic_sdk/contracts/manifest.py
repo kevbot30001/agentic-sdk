@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import Field, model_validator
 
-from .common import CONTRACT_VERSION, REPORT_SCHEMA_VERSION, AgentModel
+from .common import CONTRACT_VERSION, REPORT_SCHEMA_VERSION, SERVICE_ID_PATTERN, AgentModel
 from .ui import UiDescription
 
 
@@ -15,7 +15,7 @@ class Capabilities(AgentModel):
 
 
 class Manifest(AgentModel):
-    service_id: str = Field(pattern=r"^[a-z][a-z0-9-]{1,62}$")
+    service_id: str = Field(pattern=SERVICE_ID_PATTERN)
     implementation_version: str = Field(min_length=1)
     contract_version: str
     supported_operations: list[str] = Field(min_length=1)
@@ -33,6 +33,12 @@ class Manifest(AgentModel):
     # Optional: the agent's own pages. Without it the platform shows a default workspace.
     ui: UiDescription | None = None
 
+    @property
+    def primary_operation(self) -> str:
+        """What a plain "Run", a schedule or a global run starts."""
+        named = self.ui.primary_operation if self.ui else None
+        return named or self.supported_operations[0]
+
     @model_validator(mode="after")
     def _operations_are_consistent(self) -> Manifest:
         operations = self.supported_operations
@@ -40,8 +46,11 @@ class Manifest(AgentModel):
             raise ValueError("supported_operations must not contain duplicates")
         if set(operations) != set(self.operation_input_schemas):
             raise ValueError("operation_input_schemas keys must match supported_operations exactly")
-        if self.ui is not None and self.ui.primary_operation not in {None, *operations}:
-            raise ValueError("ui.primary_operation must be a supported operation")
+        if self.ui is not None:
+            if self.ui.primary_operation not in {None, *operations}:
+                raise ValueError("ui.primary_operation must be a supported operation")
+            if self.ui.message is not None and self.ui.message.operation not in operations:
+                raise ValueError("ui.message.operation must be a supported operation")
         if self.config_example is not None:
             from jsonschema import Draft202012Validator
 

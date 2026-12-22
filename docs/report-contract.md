@@ -70,6 +70,10 @@ agent, but the baseline is:
 Paper items must declare an `analysis_level` other than `not_applicable` so
 abstract-only and full-text analysis are distinguishable.
 
+`service_fields.pick` says why an item is in the report. The values `community`,
+`suggestion`, `update` and `kit` mark extras: they are shown, but not counted as findings
+(`EXTRA_PICKS`, `ReportEnvelope.findings`).
+
 ## Sections and rendering
 
 - Item IDs must be unique within a report; section IDs must be unique and may

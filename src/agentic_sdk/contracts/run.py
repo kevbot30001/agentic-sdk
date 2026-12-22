@@ -5,7 +5,14 @@ from typing import Any
 
 from pydantic import AwareDatetime, Field
 
-from .common import CONTRACT_VERSION, REPORT_SCHEMA_VERSION, AgentModel, CollectionWindow, ErrorBody
+from .common import (
+    CONTRACT_VERSION,
+    REPORT_SCHEMA_VERSION,
+    SERVICE_ID_PATTERN,
+    AgentModel,
+    CollectionWindow,
+    ErrorBody,
+)
 from .report import ReportEnvelope
 
 
@@ -31,7 +38,7 @@ class RunSubmission(AgentModel):
     contract_version: str = CONTRACT_VERSION
     platform_run_id: str = Field(min_length=1, max_length=128)
     instance_id: str = Field(
-        pattern=r"^[a-z][a-z0-9-]{1,62}$",
+        pattern=SERVICE_ID_PATTERN,
         description=(
             "Configured service instance ID (for example research-radar-theory). "
             "Multiple instances of the same agent type share the agent implementation "

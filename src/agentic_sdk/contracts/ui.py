@@ -57,6 +57,18 @@ class UiSecret(AgentModel):
     url: str | None = Field(default=None, max_length=300, pattern=r"^https://")
 
 
+class UiMessage(AgentModel):
+    """What a plain message to the service's bot does, e.g. analyze the link in it."""
+
+    operation: str
+    link_field: str = Field(default="url", description="Input that takes a link.")
+    text_field: str = Field(default="text", description="Input that takes a long text.")
+    min_text: int = Field(default=200, ge=1, description="Shorter text without a link is help.")
+    max_text: int = Field(default=40_000, ge=1)
+    help: str = Field(min_length=1, max_length=300, description="Shown when neither fits.")
+    started: str = Field(default="Working on it.", min_length=1, max_length=300)
+
+
 class UiDescription(AgentModel):
     tabs: list[UiTab] = Field(min_length=1, max_length=8)
     needs: dict[str, list[UiNeed]] = Field(
@@ -66,6 +78,8 @@ class UiDescription(AgentModel):
     widget_needs: list[UiNeed] = Field(default_factory=list)
     stylesheet_version: str | None = Field(default=None, pattern=r"^[0-9a-f]{8,64}$")
     markdown: bool = False
+    digest: bool = False
+    message: UiMessage | None = None
     primary_operation: str | None = None
     stages: dict[str, list[UiStage]] = Field(
         default_factory=dict, description="Operation -> the steps of a run, in order."
@@ -198,6 +212,17 @@ class UiAttention(AgentModel):
 
 class UiWidget(UiPage):
     attention: list[UiAttention] = Field(default_factory=list, max_length=10)
+
+
+class UiDigest(AgentModel):
+    """A recap for a chat. The platform cleans the HTML and adds the buttons."""
+
+    html: str = Field(min_length=1, max_length=4000)
+    save: list[str] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Items that get a numbered Save button, in the order the recap lists them.",
+    )
 
 
 class UiMarkdown(AgentModel):

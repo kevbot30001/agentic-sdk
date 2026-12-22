@@ -136,6 +136,11 @@ class SourceReference(AgentModel):
     retrieved_at: AwareDatetime | None = None
 
 
+# Values of ``service_fields.pick`` for items shown next to the findings: they are not
+# counted, listed in digests, or taken as a sign that a run found something.
+EXTRA_PICKS = frozenset({"community", "suggestion", "update", "kit"})
+
+
 class ReportEnvelope(AgentModel):
     schema_version: str = REPORT_SCHEMA_VERSION
     run_id: str = Field(min_length=1)
@@ -150,6 +155,11 @@ class ReportEnvelope(AgentModel):
     source_references: list[SourceReference] = Field(default_factory=list)
     generated_at: AwareDatetime
     collection_window: CollectionWindow | None = None
+
+    @property
+    def findings(self) -> list[ReportItem]:
+        """The items chosen for the reader, without the extras."""
+        return [i for i in self.items if i.service_fields.get("pick") not in EXTRA_PICKS]
 
     @model_validator(mode="after")
     def _validate_outcome_and_items(self) -> ReportEnvelope:

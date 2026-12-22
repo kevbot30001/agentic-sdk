@@ -56,6 +56,16 @@ spec = AgentSpec(..., ui=ui)
 A view may be `async` and may read the agent's own database (Job Scout's Companies tab
 does). `@ui.markdown` is optional and replaces the plain Markdown export.
 
+`@ui.digest` is optional too. It writes the recap a service sends to Telegram from
+`ctx.report`, as lines with the tags Telegram knows (`<b>`, `<i>`, `<a>`, `<code>`), and names
+the items that get a numbered Save button. `agentic_sdk.ui.digest` has the building blocks.
+Without it, or when the agent is down, the platform sends a plain recap: the count, the top
+three and what could not be read.
+
+`message=Message(operation="analyze_posting", help="Send a link to a job posting.")` says
+what a plain message to the service's bot starts: the operation gets the link in the message
+as `url`, or a long text as `text`.
+
 `ServiceUI` also takes `stylesheet="ui.css"` for layout the kit does not have,
 `secrets=(Secret(...),)` for optional keys to ask for on the Connections page, and
 `private_config=("profile.resume",)` for fields kept out of the YAML editor.
@@ -72,7 +82,8 @@ does). `@ui.markdown` is optional and replaces the plain Markdown export.
 | `config` | `ctx.cfg("profile.label")`; `ctx.errors` after a rejected save |
 
 Ask only for what the page uses; the platform does not load the rest. `ctx.feedback` is
-always there for the items on the page.
+always there for the items on the page, and for items they point at from a
+`service_fields` key that ends in `_item_id`.
 
 `ctx.url("tab", run=…, item=…)` makes links, `ctx.here` is the current address, and
 `ctx.post(…)` makes form addresses. `ctx.when`, `ctx.ago` and `ctx.days_until` give local

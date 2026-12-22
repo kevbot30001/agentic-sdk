@@ -1,6 +1,7 @@
 from .common import (
     CONTRACT_VERSION,
     REPORT_SCHEMA_VERSION,
+    SERVICE_ID_PATTERN,
     AgentModel,
     CollectionWindow,
     ErrorBody,
@@ -12,8 +13,10 @@ from .common import (
     error_envelope,
     utcnow,
 )
+from .context import FEEDBACK_SCHEMA, TRACKED_SCHEMA, Feedback, RatedItem
 from .manifest import Capabilities, ConfigValidateRequest, ConfigValidateResponse, Manifest
 from .report import (
+    EXTRA_PICKS,
     AnalysisLevel,
     CoverageInfo,
     Evidence,
@@ -42,8 +45,10 @@ from .run import (
 from .ui import (
     UiAttention,
     UiDescription,
+    UiDigest,
     UiFeedback,
     UiMarkdown,
+    UiMessage,
     UiNeed,
     UiPage,
     UiReport,
@@ -61,6 +66,12 @@ from .ui import (
 )
 
 __all__ = [
+    "SERVICE_ID_PATTERN",
+    "EXTRA_PICKS",
+    "FEEDBACK_SCHEMA",
+    "Feedback",
+    "RatedItem",
+    "TRACKED_SCHEMA",
     "AgentModel",
     "AnalysisLevel",
     "CONTRACT_VERSION",
@@ -98,7 +109,9 @@ __all__ = [
     "UiAttention",
     "UiDescription",
     "UiFeedback",
+    "UiDigest",
     "UiMarkdown",
+    "UiMessage",
     "UiNeed",
     "UiPage",
     "UiReport",

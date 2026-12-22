@@ -7,7 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentic_sdk.contracts import (
+    CoverageInfo,
     Manifest,
+    ReportEnvelope,
+    ReportItem,
+    SourceFailure,
     UiFeedback,
     UiReport,
     UiRequest,
@@ -18,7 +22,7 @@ from agentic_sdk.contracts import (
 )
 from agentic_sdk.contracts.common import FieldError
 from agentic_sdk.demo import dummy_agent
-from agentic_sdk.ui import Attention, ServiceUI, Tab, UiContext, Widget, kit_css
+from agentic_sdk.ui import Attention, Message, ServiceUI, Tab, UiContext, Widget, kit_css
 from agentic_sdk.ui import format as fmt
 from agentic_sdk.ui.calendar import run_calendar
 from agentic_sdk.ui.default import ui as default_ui
@@ -256,3 +260,87 @@ def test_every_dropdown_has_room_for_its_arrow():
     block = css.split("\nselect {", 1)[1].split("}", 1)[0]
     assert "appearance: none" in block and "padding: 0 32px 0 12px" in block
     assert "var(--chevron) no-repeat right 12px center" in block
+
+
+def report(items: int = 0, **extra) -> UiReport:
+    fields = {
+        "run_id": "run-1",
+        "title": "Demo — Dec 22",
+        "outcome": "new_results" if items else "no_new_results",
+        "recap": "Nothing new today.",
+        "coverage": CoverageInfo(sources_checked=["feed"], items_examined=1200),
+        "generated_at": NOW,
+        "items": [
+            ReportItem(
+                id=f"demo:{n}",
+                type="post",
+                title=f"Post <{n}> & more",
+                source_url=f"https://example.test/{n}",
+                relevance="Because.",
+            )
+            for n in range(1, items + 1)
+        ],
+    }
+    return UiReport(
+        id="r-1",
+        run_id="run-1",
+        operation="collect",
+        started_at=NOW,
+        envelope=ReportEnvelope(**{**fields, **extra}),
+    )
+
+
+def digest_of(found: UiReport):
+    return asyncio.run(default_ui.render_digest(request(report=found)))
+
+
+def test_the_default_digest_lists_three_items_and_escapes_fetched_titles():
+    made = digest_of(report(5))
+    assert made.html.split("\n") == [
+        "<b>Demo</b> · Dec 22",
+        "5 new out of 1,200",
+        "",
+        *(
+            f'{n}. <a href="https://example.test/{n}">Post &lt;{n}&gt; &amp; more</a>'
+            for n in (1, 2, 3)
+        ),
+        "+2 more",
+    ]
+    assert made.save == ["demo:1", "demo:2", "demo:3"]  # numbered like the lines
+
+
+def test_the_default_digest_of_a_quiet_or_incomplete_run():
+    assert digest_of(report()).html == "<b>Demo</b> · Dec 22\nNothing new today."
+    failed = SourceFailure(source_id="feed", error="timeout", retryable=True)
+    gap = CoverageInfo(sources_checked=["feed"], sources_failed=[failed])
+    text = digest_of(report(1, outcome="partial", coverage=gap)).html
+    assert text.endswith("\n\n⚠ feed unreachable: partial results, retried next run")
+
+
+def test_extras_are_not_findings():
+    found = report(3).envelope
+    for item, pick in zip(found.items, ("top", "community", "update"), strict=True):
+        item.service_fields["pick"] = pick
+    assert [item.id for item in found.findings] == ["demo:1"]
+
+
+def manifest(**ui) -> Manifest:
+    description = demo_ui().describe().model_copy(update=ui)
+    return Manifest(
+        service_id="demo",
+        implementation_version="1",
+        contract_version="1.0",
+        capabilities={},
+        supported_operations=["collect", "analyze"],
+        config_schema={"type": "object"},
+        operation_input_schemas={"collect": {}, "analyze": {}},
+        ui=description.model_dump(),
+    )
+
+
+def test_a_manifest_names_what_a_plain_run_and_a_plain_message_start():
+    assert manifest().primary_operation == "collect"
+    assert manifest(primary_operation="analyze").primary_operation == "analyze"
+    assert manifest(message=Message(operation="analyze", help="Send a link.")).ui.message
+    with pytest.raises(ValueError, match="ui.message.operation"):
+        manifest(message=Message(operation="other", help="Send a link."))

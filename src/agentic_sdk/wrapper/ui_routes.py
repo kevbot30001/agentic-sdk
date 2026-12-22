@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import Response
 
 from ..contracts.common import ErrorCode
-from ..contracts.ui import UiMarkdown, UiPage, UiRequest, UiWidget, UiWidgetRequest
+from ..contracts.ui import UiDigest, UiMarkdown, UiPage, UiRequest, UiWidget, UiWidgetRequest
 from ..ui import ServiceUI
 from .errors import AgentError
 
@@ -29,6 +29,12 @@ def add_ui_routes(app: FastAPI, ui: ServiceUI) -> None:
         if not ui.has_markdown or payload.report is None:
             raise AgentError(404, ErrorCode.NOT_FOUND, "no Markdown export for this report")
         return await ui.render_markdown(payload)
+
+    @app.post("/v1/ui/digest", response_model=UiDigest, tags=["ui"])
+    async def ui_digest(payload: UiRequest) -> UiDigest:
+        if not ui.has_digest or payload.report is None:
+            raise AgentError(404, ErrorCode.NOT_FOUND, "no digest for this report")
+        return await ui.render_digest(payload)
 
     @app.get("/v1/ui/stylesheet", tags=["ui"])
     async def ui_stylesheet() -> Response:

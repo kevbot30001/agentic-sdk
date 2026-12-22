@@ -31,7 +31,9 @@ from markupsafe import Markup
 from ..contracts.ui import (
     UiAttention,
     UiDescription,
+    UiDigest,
     UiMarkdown,
+    UiMessage,
     UiNeed,
     UiPage,
     UiRequest,
@@ -45,6 +47,7 @@ from . import format as fmt
 from .calendar import run_calendar
 
 Attention = UiAttention
+Message = UiMessage
 Secret = UiSecret
 
 
@@ -60,6 +63,12 @@ def Stage(key: str, label: str, description: str = "") -> UiStage:  # noqa: N802
 class Widget:
     html: str
     attention: Iterable[UiAttention] = field(default_factory=tuple)
+
+
+@dataclass(slots=True)
+class Digest:
+    lines: Iterable[str]
+    save: Iterable[str] = field(default_factory=tuple)
 
 
 class UiContext:
@@ -132,6 +141,9 @@ WidgetFunction = Callable[[UiContext, str], Widget | str | Awaitable[Widget | st
 MarkdownFunction = Callable[[UiContext], str | Awaitable[str]]
 
 
+DigestFunction = Callable[[UiContext], Digest | Awaitable[Digest]]
+
+
 async def _result(value: Any) -> Any:
     return await value if inspect.isawaitable(value) else value
 
@@ -148,6 +160,7 @@ class ServiceUI:
         stages: dict[str, Iterable[UiStage]] | None = None,
         secrets: Iterable[UiSecret] = (),
         private_config: Iterable[str] = (),
+        message: UiMessage | None = None,
     ) -> None:
         self.tabs = list(tabs)
         self.widget_sizes = list(widget_sizes)
@@ -155,10 +168,12 @@ class ServiceUI:
         self.stages = {name: list(steps) for name, steps in (stages or {}).items()}
         self.secrets = list(secrets)
         self.private_config = list(private_config)
+        self.message = message
         self.css = files(package).joinpath(stylesheet).read_text("utf-8") if stylesheet else None
         self._views: dict[str, tuple[ViewFunction, list[UiNeed]]] = {}
         self._widget: tuple[WidgetFunction, list[UiNeed]] | None = None
         self._markdown: MarkdownFunction | None = None
+        self._digest: DigestFunction | None = None
         self.env = Environment(
             loader=ChoiceLoader(
                 [PackageLoader(package, "templates"), PackageLoader("agentic_sdk.ui", "templates")]
@@ -194,6 +209,11 @@ class ServiceUI:
         self._markdown = function
         return function
 
+    def digest(self, function: DigestFunction) -> DigestFunction:
+        """The recap for a chat, made from ``ctx.report``."""
+        self._digest = function
+        return function
+
     # Description and rendering ---------------------------------------------
     @property
     def landing(self) -> str:
@@ -206,6 +226,10 @@ class ServiceUI:
     @property
     def has_markdown(self) -> bool:
         return self._markdown is not None
+
+    @property
+    def has_digest(self) -> bool:
+        return self._digest is not None
 
     def has_view(self, key: str) -> bool:
         return key in self._views
@@ -223,6 +247,8 @@ class ServiceUI:
                 hashlib.sha256(self.css.encode()).hexdigest()[:12] if self.css else None
             ),
             markdown=self.has_markdown,
+            digest=self.has_digest,
+            message=self.message,
             primary_operation=self.primary_operation,
             stages=self.stages,
             secrets=self.secrets,
@@ -251,6 +277,12 @@ class ServiceUI:
         context = UiContext(request, self.landing, self.landing)
         return UiMarkdown(markdown=str(await _result(self._markdown(context))))
 
+    async def render_digest(self, request: UiRequest) -> UiDigest:
+        if self._digest is None:
+            raise LookupError("this service has no digest")
+        made = await _result(self._digest(UiContext(request, self.landing, self.landing)))
+        return UiDigest(html="\n".join(made.lines), save=list(made.save))
+
 
 def kit_css() -> str:
     """The shared stylesheet. The platform serves it; agents only use its class names."""
@@ -259,6 +291,8 @@ def kit_css() -> str:
 
 __all__ = [
     "Attention",
+    "Digest",
+    "Message",
     "Secret",
     "ServiceUI",
     "Stage",

@@ -16,6 +16,10 @@ class AgentModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# Agent types and configured services alike.
+SERVICE_ID_PATTERN = r"^[a-z][a-z0-9-]{1,62}$"
+
+
 class ErrorCode(StrEnum):
     INVALID_REQUEST = "invalid_request"
     UNSUPPORTED_CONTRACT_VERSION = "unsupported_contract_version"

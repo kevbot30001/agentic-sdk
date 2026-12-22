@@ -44,6 +44,7 @@ An agent with its own pages (optional, see [ui.md](ui.md)) also has:
 | POST | `/v1/ui/view/{tab}` | 200 | `UiRequest` | `UiPage` (`html`); unknown tab → 404 |
 | POST | `/v1/ui/widget` | 200 | `UiWidgetRequest` | `UiWidget` (`html`, `attention`) |
 | POST | `/v1/ui/markdown` | 200 | `UiRequest` | `UiMarkdown` |
+| POST | `/v1/ui/digest` | 200 | `UiRequest` | `UiDigest` (`html`, `save`): the Telegram recap |
 | GET | `/v1/ui/stylesheet` | 200 | — | CSS |
 
 Every response includes `X-Request-ID` (client supplied or generated). Error
@@ -109,6 +110,19 @@ Behavior:
   code that keeps service state, deduplication records, or checkpoints must
   scope them by `instance_id`; two instances of the same agent type can then
   share one container and database without hiding each other's results.
+
+## Input the platform adds
+
+An operation that declares one of these properties in its input schema receives it on every
+run. The schemas are `FEEDBACK_SCHEMA` and `TRACKED_SCHEMA` in `agentic_sdk.contracts`.
+
+| Property | What it holds |
+| --- | --- |
+| `feedback` | Items of this service the reader liked or turned down (`Feedback`) |
+| `tracked` | Items on the reader's tracker, with status and deadline |
+
+The value is computed once per run and stored with it, so a repeated dispatch sends the
+same bytes.
 
 ## Run state machine
 
