@@ -130,6 +130,14 @@ def test_paper_items_must_declare_analysis_level():
     assert abstract_only.items[0].analysis_level == AnalysisLevel.ABSTRACT_ONLY
 
 
+def test_reading_priority_is_an_optional_bounded_star_rating():
+    assert make_item(priority_stars=5).priority_stars == 5
+    assert make_item().priority_stars is None
+    for invalid in (0, 6):
+        with pytest.raises(ValidationError):
+            make_item(priority_stars=invalid)
+
+
 def test_failed_and_checkpoint_sources_must_be_checked():
     with pytest.raises(ValidationError):
         CoverageInfo(

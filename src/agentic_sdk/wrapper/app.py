@@ -28,6 +28,7 @@ from ..contracts.manifest import (
 from ..contracts.run import (
     CancelResponse,
     RunAcceptedResponse,
+    RunEvent,
     RunResult,
     RunState,
     RunStatus,
@@ -329,6 +330,17 @@ def create_app(
         if record is None:
             raise AgentError(404, ErrorCode.RUN_NOT_FOUND, f"run {run_id!r} was not found")
         return _status_from_record(record)
+
+    @app.get(
+        "/v1/runs/{run_id}/events",
+        response_model=list[RunEvent],
+        responses={404: {"model": ErrorResponse}},
+        tags=["runs"],
+    )
+    async def get_run_events(run_id: str) -> list[RunEvent]:
+        if await run_store.get_run(run_id) is None:
+            raise AgentError(404, ErrorCode.RUN_NOT_FOUND, f"run {run_id!r} was not found")
+        return await run_store.list_events(run_id)
 
     @app.post(
         "/v1/runs/{run_id}/cancel",

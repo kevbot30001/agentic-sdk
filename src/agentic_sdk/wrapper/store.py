@@ -11,6 +11,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    ForeignKey,
     Integer,
     String,
     UniqueConstraint,
@@ -29,7 +30,7 @@ from ..contracts.common import (
     as_utc,
     utcnow,
 )
-from ..contracts.run import RunProgress, RunResult, RunState, RunSubmission
+from ..contracts.run import RunEvent, RunProgress, RunResult, RunState, RunSubmission
 from ..state_machine import TERMINAL_RUN_STATES, ensure_transition
 from .errors import IdempotencyConflictError
 
@@ -82,6 +83,17 @@ class AgentRunRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentRunEventRow(Base):
+    __tablename__ = "agent_run_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("agent_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    progress: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
 
 class RunRecord:
@@ -357,7 +369,9 @@ class AgentRunStore:
             await session.commit()
             return bool(result.rowcount)
 
-    async def set_progress(self, run_id: str, token: str, progress: RunProgress) -> bool:
+    async def set_progress(
+        self, run_id: str, token: str, progress: RunProgress, *, attempt: int
+    ) -> bool:
         now = utcnow()
         async with self._sessionmaker() as session:
             result = await session.execute(
@@ -370,8 +384,35 @@ class AgentRunStore:
                 )
                 .values(progress=progress.model_dump(mode="json"), updated_at=now)
             )
+            if result.rowcount:
+                session.add(
+                    AgentRunEventRow(
+                        run_id=run_id,
+                        attempt=attempt,
+                        progress=progress.model_dump(mode="json"),
+                    )
+                )
             await session.commit()
             return bool(result.rowcount)
+
+    async def list_events(self, run_id: str, *, limit: int = 200) -> list[RunEvent]:
+        async with self._sessionmaker() as session:
+            rows = (
+                await session.scalars(
+                    select(AgentRunEventRow)
+                    .where(AgentRunEventRow.run_id == run_id)
+                    .order_by(AgentRunEventRow.id.desc())
+                    .limit(limit)
+                )
+            ).all()
+        return [
+            RunEvent(
+                sequence=row.id,
+                attempt=row.attempt,
+                progress=RunProgress.model_validate(row.progress),
+            )
+            for row in reversed(rows)
+        ]
 
     async def is_cancel_requested(self, run_id: str) -> bool:
         async with self._sessionmaker() as session:

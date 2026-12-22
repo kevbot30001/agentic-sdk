@@ -364,3 +364,27 @@ def test_run_timeout_ends_in_timed_out_state(tmp_path):
         result = client.get(f"/v1/runs/{run_id}/result")
         assert result.status_code == 409
         assert result.json()["error"]["code"] == "run_not_successful"
+
+
+def test_manifest_config_example_must_match_schema():
+    import pytest
+    from pydantic import ValidationError
+
+    from agentic_sdk.contracts import Capabilities, Manifest
+
+    base = dict(
+        service_id="example-agent",
+        implementation_version="1",
+        contract_version="1.0",
+        supported_operations=["run"],
+        config_schema={
+            "type": "object",
+            "required": ["topic"],
+            "properties": {"topic": {"type": "string"}},
+        },
+        operation_input_schemas={"run": {"type": "object"}},
+        capabilities=Capabilities(),
+    )
+    assert Manifest(**base, config_example={"topic": "x"}).config_example == {"topic": "x"}
+    with pytest.raises(ValidationError):
+        Manifest(**base, config_example={"topic": 3})

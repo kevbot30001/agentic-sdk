@@ -6,7 +6,15 @@ from uuid import uuid4
 
 import pytest
 
-from agentic_sdk.contracts import ErrorBody, ExecutionLimits, RunResult, RunState, RunSubmission
+from agentic_sdk.contracts import (
+    ErrorBody,
+    ExecutionLimits,
+    RunProgress,
+    RunResult,
+    RunState,
+    RunSubmission,
+    utcnow,
+)
 from agentic_sdk.demo.dummy_agent import dummy_handler
 from agentic_sdk.wrapper import AgentRunStore, IdempotencyConflictError, RunContext
 
@@ -86,6 +94,23 @@ def test_superseded_attempt_cannot_publish_or_write_checkpoints(tmp_path: Path):
         # The old attempt is fenced: it cannot publish, progress, or checkpoint.
         assert await store.complete_run(run_id, first_token, result) is None
         assert await store.save_checkpoint(run_id, first_token, {"stale": True}) is False
+        assert (
+            await store.set_progress(
+                run_id,
+                first_token,
+                RunProgress(step="collecting", message="stale", updated_at=utcnow()),
+                attempt=1,
+            )
+            is False
+        )
+        assert await ctx.report_progress(
+            "Collected 2 papers", step="collecting", current=2, total=3
+        )
+        events = await store.list_events(run_id)
+        assert [event.attempt for event in events] == [2, 2]
+        assert events[0].progress.message == "Building dummy report"
+        assert events[-1].progress.step == "collecting"
+        assert events[-1].progress.current == 2
 
         current = await store.get_run(run_id)
         assert current is not None

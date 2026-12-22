@@ -23,6 +23,9 @@ class AgentSpec:
     config_schema_version: str = "1.0"
     capabilities: Capabilities = field(default_factory=Capabilities)
     contract_version: str = CONTRACT_VERSION
+    title: str | None = None
+    description: str | None = None
+    config_example: dict[str, Any] | None = None
 
     def manifest(self) -> Manifest:
         return Manifest(
@@ -34,6 +37,9 @@ class AgentSpec:
             config_schema_version=self.config_schema_version,
             operation_input_schemas=self.operation_input_schemas,
             capabilities=self.capabilities,
+            title=self.title,
+            description=self.description,
+            config_example=self.config_example,
         )
 
 
@@ -56,16 +62,20 @@ class RunContext:
         self,
         message: str,
         *,
+        step: str | None = None,
         current: int | None = None,
         total: int | None = None,
     ) -> bool:
         progress = RunProgress(
+            step=step,
             message=message,
             current=current,
             total=total,
             updated_at=utcnow(),
         )
-        return await self._store.set_progress(self.run_id, self._attempt_token, progress)
+        return await self._store.set_progress(
+            self.run_id, self._attempt_token, progress, attempt=self.attempt
+        )
 
     async def load_checkpoint(self) -> dict[str, Any] | None:
         return await self._store.load_checkpoint(self.run_id, self._attempt_token)

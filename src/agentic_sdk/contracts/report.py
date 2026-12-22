@@ -33,6 +33,19 @@ class SourceCheckpoint(AgentModel):
     advanced: bool = True
 
 
+class FunnelStage(AgentModel):
+    """One step of the selection funnel, for example "New papers in your categories"."""
+
+    label: str = Field(min_length=1, max_length=80)
+    count: int = Field(ge=0)
+    detail: str | None = Field(default=None, max_length=240)
+    key: str | None = Field(
+        default=None,
+        pattern=r"^[a-z][a-z0-9_]{0,31}$",
+        description="Stable machine name (for example 'new', 'shortlisted', 'reported').",
+    )
+
+
 class CoverageInfo(AgentModel):
     """What the run actually examined. Checked includes sources that failed."""
 
@@ -40,6 +53,10 @@ class CoverageInfo(AgentModel):
     sources_failed: list[SourceFailure] = Field(default_factory=list)
     items_examined: int = Field(default=0, ge=0)
     source_checkpoints: list[SourceCheckpoint] = Field(default_factory=list)
+    funnel: list[FunnelStage] = Field(
+        default_factory=list,
+        description="Ordered selection stages from everything examined to what was reported.",
+    )
     notes: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -91,6 +108,14 @@ class ReportItem(AgentModel):
     source_url: HttpUrl
     dates: ItemDates = Field(default_factory=ItemDates)
     relevance: str = Field(min_length=1, description="Plain-language relevance explanation.")
+    priority_stars: int | None = Field(
+        default=None,
+        ge=1,
+        le=5,
+        description=(
+            "Reading priority for this user's profile, not paper quality or model confidence."
+        ),
+    )
     evidence: list[Evidence] = Field(default_factory=list)
     analysis_level: AnalysisLevel = AnalysisLevel.NOT_APPLICABLE
     service_fields: dict[str, Any] = Field(default_factory=dict)

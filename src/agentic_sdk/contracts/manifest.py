@@ -23,6 +23,12 @@ class Manifest(AgentModel):
     operation_input_schemas: dict[str, dict[str, Any]]
     result_schema_version: str = REPORT_SCHEMA_VERSION
     capabilities: Capabilities
+    # Optional, for the platform's "Add a service" form: a human name, a one-line
+    # description, and a complete example configuration that validates against
+    # ``config_schema`` (a starting point, never personal data).
+    title: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    config_example: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _operations_are_consistent(self) -> Manifest:
@@ -31,6 +37,17 @@ class Manifest(AgentModel):
             raise ValueError("supported_operations must not contain duplicates")
         if set(operations) != set(self.operation_input_schemas):
             raise ValueError("operation_input_schemas keys must match supported_operations exactly")
+        if self.config_example is not None:
+            from jsonschema import Draft202012Validator
+
+            errors = sorted(
+                Draft202012Validator(self.config_schema).iter_errors(self.config_example),
+                key=lambda error: list(error.path),
+            )
+            if errors:
+                raise ValueError(
+                    "config_example does not satisfy config_schema: " + errors[0].message[:200]
+                )
         return self
 
 

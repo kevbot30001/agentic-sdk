@@ -14,7 +14,7 @@ the report before exposing a run as succeeded.
 | `outcome` | `new_results`, `no_new_results`, or `partial` |
 | `recap` | 1–600 characters; used for short Telegram recaps |
 | `highlights` | Short list of key takeaways |
-| `coverage` | Sources checked/failed, checkpoint summaries, items examined, notes |
+| `coverage` | Sources checked/failed, checkpoint summaries, items examined, an optional ordered `funnel` of `{label, count, detail}` selection stages, and notes |
 | `sections` | Ordered sections with title, markdown text, optional item links, collapse flag |
 | `items` | Structured items with stable IDs and evidence |
 | `warnings` | Honest disclosure of partial coverage or limits |
@@ -62,6 +62,7 @@ agent, but the baseline is:
 | `source_url` | Original source URL |
 | `dates` | Optional published/updated/deadline timestamps plus other relevant dates |
 | `relevance` | Plain-language explanation of relevance |
+| `priority_stars` | Optional 1–5 reading priority for the user's profile; not paper quality or model confidence |
 | `evidence` | Supporting evidence snippets with kinds and optional URLs |
 | `analysis_level` | `not_applicable`, `metadata_only`, `abstract_only`, or `full_text` |
 | `service_fields` | Service-specific structured fields (JSON-compatible) |

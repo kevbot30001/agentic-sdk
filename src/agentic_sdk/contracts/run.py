@@ -22,7 +22,7 @@ class RunState(StrEnum):
 class ExecutionLimits(AgentModel):
     timeout_seconds: int = Field(default=1800, ge=1, le=86_400)
     max_attempts: int = Field(default=1, ge=1, le=10)
-    max_model_calls: int = Field(default=25, ge=0, le=1000)
+    max_model_calls: int = Field(default=500, ge=0, le=1000)
     max_tool_calls: int = Field(default=50, ge=0, le=1000)
     max_artifact_bytes: int = Field(default=10_000_000, ge=0, le=1_000_000_000)
 
@@ -50,10 +50,17 @@ class RunSubmission(AgentModel):
 
 
 class RunProgress(AgentModel):
+    step: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,63}$")
     message: str
     current: int | None = Field(default=None, ge=0)
     total: int | None = Field(default=None, ge=0)
     updated_at: AwareDatetime
+
+
+class RunEvent(AgentModel):
+    sequence: int = Field(ge=1)
+    attempt: int = Field(ge=1)
+    progress: RunProgress
 
 
 class RunStatus(AgentModel):
