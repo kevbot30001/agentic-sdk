@@ -75,7 +75,8 @@ abstract-only and full-text analysis are distinguishable.
 - Item IDs must be unique within a report; section IDs must be unique and may
   reference only existing item IDs.
 - Section `markdown` is rendered by the platform from trusted templates using
-  sanitized Markdown. Agent-provided HTML/JavaScript is never executed; the
-  scaffold template autoescapes all data.
+  sanitized Markdown, and report data is escaped. An agent's own pages
+  ([ui.md](ui.md)) are cleaned by the platform before they are shown; agent scripts never
+  run.
 - Published reports are stable. Corrections create a new revision or replacement
   report linked with `supersedes_report_id`; history is not overwritten.

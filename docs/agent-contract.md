@@ -37,6 +37,15 @@ multiple instances without mixing their state.
 | POST | `/v1/runs/{id}/cancel` | 202 | — | `CancelResponse` |
 | GET | `/v1/runs/{id}/result` | 200 | — | `RunResult`; not ready/failed → 409 |
 
+An agent with its own pages (optional, see [ui.md](ui.md)) also has:
+
+| Method | Path | Success | Request | Response |
+| --- | --- | --- | --- | --- |
+| POST | `/v1/ui/view/{tab}` | 200 | `UiRequest` | `UiPage` (`html`); unknown tab → 404 |
+| POST | `/v1/ui/widget` | 200 | `UiWidgetRequest` | `UiWidget` (`html`, `attention`) |
+| POST | `/v1/ui/markdown` | 200 | `UiRequest` | `UiMarkdown` |
+| GET | `/v1/ui/stylesheet` | 200 | — | CSS |
+
 Every response includes `X-Request-ID` (client supplied or generated). Error
 responses use the envelope below. `RunStatus` also returns the `instance_id`
 that submitted the run.
@@ -55,6 +64,10 @@ that submitted the run.
 - `operation_input_schemas`: map with exactly the supported operation keys.
 - `result_schema_version`: report/result schema version (`1.0`).
 - `capabilities`: booleans for `cancellation`, `checkpointing`, `progress`.
+- `ui` (optional): the agent's tabs, the data each one needs, tile sizes, run stages per
+  operation, optional keys and private fields. Without it the platform shows its default
+  workspace. A platform from before this field rejects the manifest, so update the
+  platform before, or together with, an agent that has pages.
 
 ## Run submission
 

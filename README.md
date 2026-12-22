@@ -32,6 +32,9 @@ report format, and error semantics stay identical.
   handlers can scope dedup/checkpoint state by `RunContext.instance_id`.
 - **Dummy agent** (`agentic_sdk.demo.dummy_agent`):
   - Fixed valid report, no external calls, usable for platform plumbing tests.
+- **Pages** (`agentic_sdk.ui`): an agent can draw its own workspace, Today tile and
+  Markdown export with a shared kit; the platform frames and cleans them. See
+  `docs/ui.md`.
 - **Model adapter**: bounded OpenAI-compatible Chat Completions or Responses
   calls with JSON validation, retry/concurrency limits, and usage tracking.
   It can read an existing provider TOML config such as SoCLaaS; the intended
