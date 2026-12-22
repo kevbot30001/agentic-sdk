@@ -39,6 +39,7 @@ from .errors import AgentError, IdempotencyConflictError
 from .executor import AgentExecutor
 from .models import AgentHandler, AgentSpec, RunSuccessHook
 from .store import AgentRunStore, RunRecord
+from .ui_routes import add_ui_routes
 
 logger = logging.getLogger(__name__)
 
@@ -414,5 +415,8 @@ def create_app(
             f"run is in state {state.value!r}; result is not ready",
             retryable=True,
         )
+
+    if spec.ui is not None:
+        add_ui_routes(app, spec.ui)
 
     return app

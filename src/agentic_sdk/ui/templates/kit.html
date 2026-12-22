@@ -1,0 +1,199 @@
+{# Shared building blocks. Import with: {% import "kit.html" as k %}
+   Every macro that needs times, links or saved state takes `ctx` first. #}
+
+{% macro when(ctx, value, style='run') -%}
+{% if value %}<time datetime="{{ value.isoformat() }}">{{ ctx.when(value, style) }}</time>{% else %}—{% endif %}
+{%- endmacro %}
+
+{% macro ago(ctx, value) -%}
+{% if value %}<time datetime="{{ value.isoformat() }}" title="{{ ctx.when(value, 'long') }}">{{ ctx.ago(value) }}</time>{% else %}never{% endif %}
+{%- endmacro %}
+
+{# 0–10 with a small bar. `core` colours it green. #}
+{% macro score(value, core=false, what='Relevance') -%}
+{% if value is not none and value is defined %}
+<span class="sc" title="{{ what }} {{ value }} out of 10"><b>{{ value }}</b><i class="v{{ [[value | int, 0] | max, 10] | min }}{{ ' core' if core }}" aria-hidden="true"></i></span>
+{%- endif %}
+{%- endmacro %}
+
+{% macro status(kind, text) -%}<span class="st{{ ' ' ~ kind if kind }}">{{ text }}</span>{%- endmacro %}
+
+{% macro names(values, limit=4) -%}
+{{ values[:limit] | join(', ') }}{% if values | length > limit %} and {{ values | length - limit }} more{% endif %}
+{%- endmacro %}
+
+{% macro outcome(value) -%}
+{% if value == 'partial' %}<span class="tag w">incomplete coverage</span>{% endif %}
+{%- endmacro %}
+
+{# Save and rating are independent. `labels` renames the three buttons. #}
+{% macro feedback(ctx, item_id, labels=('Save', 'More like this', 'Not relevant'), save=true, more=true, quiet=false) -%}
+{% set now = ctx.feedback.get(item_id) %}
+{% set saved = now.saved if now else false %}
+{% set rating = now.rating if now else 'neutral' %}
+<form method="post" action="{{ ctx.post('items', item_id, 'feedback') }}" class="fb" data-live>
+  <input type="hidden" name="next" value="{{ ctx.here }}">
+  {% if save %}<button class="btn" name="saved" value="{{ '0' if saved else '1' }}" aria-pressed="{{ 'true' if saved else 'false' }}">{{ 'Saved' if saved else labels[0] }}</button>{% endif %}
+  {% if more %}<button class="btn" name="rating" value="{{ 'neutral' if rating == 'relevant' else 'relevant' }}" aria-pressed="{{ 'true' if rating == 'relevant' else 'false' }}">{{ labels[1] }}</button>{% endif %}
+  <button class="btn{{ ' q' if quiet }}" name="rating" value="{{ 'neutral' if rating == 'not_relevant' else 'not_relevant' }}" aria-pressed="{{ 'true' if rating == 'not_relevant' else 'false' }}">{{ labels[2] }}</button>
+</form>
+{%- endmacro %}
+
+{# ← [Tue, Dec 22 · 10:00] → with a calendar. `runs` newest first. #}
+{% macro run_picker(ctx, runs, current_run_id, describe=none) -%}
+{% set c = run_calendar(ctx, runs, current_run_id) %}
+{% if c.current %}
+<div class="end runs">
+  <div class="seg">
+    {% if c.older %}<a class="btn" href="{{ ctx.url(run=c.older.run_id) }}" data-swap aria-label="Older run" title="Older run: {{ ctx.when(c.older.started_at) }}">←</a>{% else %}<span class="btn off" aria-hidden="true">←</span>{% endif %}
+    <details class="pick" data-popover{{ ' open' if c.open }}>
+      <summary class="btn cur" aria-label="Run of {{ ctx.when(c.current.started_at, 'long') }}. Choose another run">{{ ctx.when(c.current.started_at, 'long') }}</summary>
+      <div class="pop">
+        <div class="mo">
+          {% if c.earlier %}<a href="{{ c.earlier }}" data-swap aria-label="Earlier month">←</a>{% else %}<span></span>{% endif %}
+          <b>{{ c.month }}</b>
+          {% if c.later %}<a href="{{ c.later }}" data-swap aria-label="Later month">→</a>{% else %}<span></span>{% endif %}
+        </div>
+        <div class="cal">
+          {% for day in ('Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su') %}<span aria-hidden="true">{{ day }}</span>{% endfor %}
+          {% for cell in c.cells %}
+          {% set place = ' c' ~ c.first_column if loop.first else '' %}
+          {% if cell.href %}<a class="on{{ ' two' if cell.runs > 1 }}{{ place }}" href="{{ cell.href }}" data-swap aria-label="{{ cell.label }}"{{ ' aria-current="date"' | safe if cell.selected }}>{{ cell.number }}</a>
+          {% else %}<span class="d{{ place }}">{{ cell.number }}</span>{% endif %}
+          {% endfor %}
+        </div>
+        {% if c.day_runs %}
+        <h4>Runs on {{ c.day }}</h4>
+        <ul>
+          {% for run in c.day_runs %}
+          <li><a href="{{ ctx.url(run=run.run_id) }}" data-swap{{ ' aria-current="true"' | safe if run.run_id == current_run_id }}><b>{{ ctx.when(run.started_at, 'time') }}</b><span>{{ describe(run) if describe else run.items | count('item') }}</span></a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if c.latest %}<a class="lat" href="{{ ctx.url() }}" data-swap>Go to the latest run</a>{% endif %}
+      </div>
+    </details>
+    {% if c.newer %}<a class="btn" href="{{ ctx.url(run=c.newer.run_id) }}" data-swap aria-label="Newer run" title="Newer run: {{ ctx.when(c.newer.started_at) }}">→</a>{% else %}<span class="btn off" aria-hidden="true">→</span>{% endif %}
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# The funnel as one row of numbers. #}
+{% macro funnel(stages) -%}
+{% if stages %}
+<dl class="fun n{{ [stages | length, 6] | min }}">
+  {% for stage in stages %}<div><dd>{{ stage.count | number }}</dd><dt>{{ stage.label }}</dt></div>{% endfor %}
+</dl>
+{% endif %}
+{%- endmacro %}
+
+{# The funnel as a list with bars: "How 7,212 became 6". #}
+{% macro narrowing(stages) -%}
+{% if stages | length > 1 %}
+<div class="nar">
+  <h4>How {{ stages[0].count | number }} became {{ stages[-1].count | number }}</h4>
+  <ul>{% for stage in stages %}<li><b>{{ stage.count | number }}</b><span{% if stage.detail %} title="{{ stage.detail }}"{% endif %}>{{ stage.label }}</span><i class="w-{{ log_share(stage.count, stages[0].count) }}" aria-hidden="true"></i></li>{% endfor %}</ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# What a run checked, with its links and the Hide button. #}
+{# `name` turns a source id into words. #}
+{% macro run_facts(ctx, report, name=none) -%}
+{% set e = report.envelope %}
+<details class="facts"{{ ' open' if e.coverage.sources_failed or e.warnings }}>
+  <summary>About this run{% if e.coverage.sources_failed %} · {{ e.coverage.sources_failed | length | count('source') }} missed{% endif %}</summary>
+  {% if e.recap %}<p>{{ e.recap }}</p>{% endif %}
+  {% if e.coverage.sources_failed or e.warnings %}
+  <ul class="ul">
+    {% for failure in e.coverage.sources_failed %}<li><b>{{ name(failure.source_id) if name else failure.source_id }}</b> could not be read: {{ failure.error }}</li>{% endfor %}
+    {% for warning in e.warnings %}<li>{{ warning }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if e.coverage.sources_checked %}
+  {% set checked = e.coverage.sources_checked %}
+  <p class="mut">Checked: {% for id in checked[:12] %}{{ name(id) if name else id }}{{ ', ' if not loop.last }}{% endfor %}{% if checked | length > 12 %} and {{ checked | length - 12 }} more{% endif %}</p>
+  {% endif %}
+  {% for note in e.coverage.notes %}<p class="mut">{{ note }}</p>{% endfor %}
+  <div class="act">
+    <a class="btn sm" href="/runs/{{ report.run_id }}">Run log</a>
+    <a class="btn sm" href="/reports/{{ report.id }}.md">Markdown</a>
+    {{ hide_button(ctx, report.id, report.hidden, ctx.url() if not report.hidden else ctx.here) }}
+  </div>
+</details>
+{%- endmacro %}
+
+{# Hiding keeps the data: it only leaves the lists. #}
+{% macro hide_button(ctx, report_id, hidden, next) -%}
+<form method="post" action="{{ ctx.post('reports', report_id, 'restore' if hidden else 'hide') }}" class="inline">
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="btn sm q">{{ 'Restore' if hidden else 'Hide' }}</button>
+</form>
+{%- endmacro %}
+
+{# Profile forms. Field names are dotted paths into the configuration; the platform
+   converts them with the config schema and validates before saving. #}
+{% macro form_start(ctx, title='Profile', lede='') -%}
+<form method="post" action="{{ ctx.post('profile') }}" class="profile">
+  <input type="hidden" name="revision" value="{{ ctx.service.config_revision }}">
+  <input type="hidden" name="next" value="{{ ctx.url('profile') }}">
+  <div class="hd"><h1>{{ title }}</h1><span class="mut">{{ lede }}</span>
+    <div class="end"><a class="btn" href="{{ ctx.url('profile', as_='yaml') }}">Edit as YAML</a><button class="btn pri">Save</button></div></div>
+  {% if ctx.errors %}<div class="notice bad" role="alert"><b>Not saved.</b> Check these fields:<ul class="ul">{% for text in ctx.config_errors() %}<li>{{ text }}</li>{% endfor %}</ul></div>{% endif %}
+{%- endmacro %}
+{% macro form_end() -%}<div class="act save"><button class="btn pri">Save</button></div></form>{%- endmacro %}
+
+{% macro _field(ctx, path, label, help) -%}
+<b>{{ label }}</b>{% if help %}<small>{{ help }}</small>{% endif %}
+{% for text in ctx.config_errors(path) %}<small class="dl">{{ text }}</small>{% endfor %}
+{%- endmacro %}
+
+{% macro text(ctx, path, label, help='', placeholder='', type='text') -%}
+<label class="f">{{ _field(ctx, path, label, help) }}<input class="in1" type="{{ type }}" name="{{ path }}" value="{{ ctx.cfg(path, '') }}" placeholder="{{ placeholder }}"></label>
+{%- endmacro %}
+
+{% macro area(ctx, path, label, help='', rows=8, placeholder='') -%}
+<label class="f">{{ _field(ctx, path, label, help) }}<textarea class="in1" name="{{ path }}" rows="{{ rows }}" placeholder="{{ placeholder }}">{{ '\n' }}{{ ctx.cfg(path, '') }}</textarea></label>
+{%- endmacro %}
+
+{# A list of strings, one per line. #}
+{% macro lines(ctx, path, label, help='One per line', rows=none) -%}
+{% set values = ctx.cfg(path, []) %}
+<label class="f">{{ _field(ctx, path, label, help) }}<textarea class="in1" name="{{ path }}" rows="{{ rows or [[values | length + 1, 3] | max, 12] | min }}">{{ '\n' }}{{ values | join('\n') }}</textarea></label>
+{%- endmacro %}
+
+{# A mapping, one "key: value" per line. #}
+{% macro pairs(ctx, path, label, help='One per line, as name: value') -%}
+{% set values = ctx.cfg(path, {}) %}
+<label class="f">{{ _field(ctx, path, label, help) }}<textarea class="in1" name="{{ path }}" rows="{{ [[values | length + 1, 2] | max, 8] | min }}">{{ '\n' }}{% for key, value in values.items() %}{{ key }}: {{ value }}{{ '\n' if not loop.last }}{% endfor %}</textarea></label>
+{%- endmacro %}
+
+{% macro range(ctx, path, label, default, low=1, high=10, help='') -%}
+{% set value = ctx.cfg(path, default) %}
+<label class="f"><b>{{ label }}: <output>{{ value }}</output> of {{ high }}</b>{% if help %}<small>{{ help }}</small>{% endif %}<input type="range" name="{{ path }}" min="{{ low }}" max="{{ high }}" value="{{ value }}"></label>
+{%- endmacro %}
+
+{% macro integer(ctx, path, label, default, low, high, help='') -%}
+<label class="f">{{ _field(ctx, path, label, help) }}<input class="in1 num1" type="number" name="{{ path }}" min="{{ low }}" max="{{ high }}" value="{{ ctx.cfg(path, default) }}"></label>
+{%- endmacro %}
+
+{% macro select(ctx, path, label, options, default='', help='') -%}
+{% set value = ctx.cfg(path, default) %}
+<label class="f">{{ _field(ctx, path, label, help) }}<select name="{{ path }}">{% for key, text in options %}<option value="{{ key }}"{{ ' selected' if key == value }}>{{ text }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+
+{% macro check(ctx, path, label, default=true, help='') -%}
+<label class="f ck"><input type="hidden" name="{{ path }}" value="false"><input type="checkbox" name="{{ path }}" value="true"{{ ' checked' if ctx.cfg(path, default) }}><span><b>{{ label }}</b>{% if help %}<small>{{ help }}</small>{% endif %}</span></label>
+{%- endmacro %}
+
+{# When it runs. Schedules are edited on the hub's Services page. #}
+{% macro schedule(ctx) -%}
+<div class="f"><b>Schedule</b>
+  {% for s in ctx.service.schedules %}<small>{{ s.text }}{% if s.paused %} · paused{% elif s.next_at %} · next {{ ctx.when(s.next_at, 'long') }}{% endif %}</small>{% else %}<small>Runs only when you start it.</small>{% endfor %}
+  <a class="btn sm" href="/services#{{ ctx.service.id }}">{{ 'Change' if ctx.service.schedules else 'Add a schedule' }}</a></div>
+{%- endmacro %}
+
+{% macro empty(title, text='', href=none, link='') -%}
+<div class="box none"><b>{{ title }}</b>{% if text %}<p class="mut">{{ text }}</p>{% endif %}{% if href %}<a class="btn" href="{{ href }}" data-swap>{{ link }}</a>{% endif %}</div>
+{%- endmacro %}

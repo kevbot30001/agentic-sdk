@@ -1,0 +1,28 @@
+{% import "kit.html" as k %}
+{% if not ctx.report %}
+<div class="hd"><h1>Latest report</h1></div>
+{{ k.empty('No report yet', 'Start a run to get the first one.') }}
+{% else %}
+{% set e = ctx.report.envelope %}
+<div class="hd dg"><h1>{{ e.title }}</h1><span class="mut">{{ e.items | length | count('item') }} {{ k.outcome(e.outcome.value) }}</span>{{ k.run_picker(ctx, ctx.runs, ctx.report.run_id) }}</div>
+<p class="recap">{{ e.recap }}</p>
+{% if e.highlights %}<ul class="ul">{% for text in e.highlights %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}
+{% if e.items %}
+<div class="box items">
+  {% for item in e.items %}
+  {% set f = item.service_fields %}
+  <article id="p-{{ loop.index }}">
+    <div class="meta">{{ k.score(f.relevance_score if f.relevance_score is defined else (f.fit or {}).get('score')) }}{% if item.dates.published_at %}<span>{{ k.when(ctx, item.dates.published_at, 'date') }}</span>{% endif %}</div>
+    <h3><a href="{{ item.source_url }}">{{ item.title }}</a></h3>
+    {% if f.company %}<p class="mut">{{ f.company }}</p>{% elif f.authors %}<p class="mut">{{ k.names(f.authors) }}</p>{% endif %}
+    <p>{{ item.relevance | whole_sentences }}</p>
+    {% if item.evidence %}<details><summary>Evidence</summary>{% for ev in item.evidence %}<blockquote>{{ ev.text }}</blockquote>{% endfor %}</details>{% endif %}
+    <div class="act">{{ k.feedback(ctx, item.id) }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+{{ k.empty('Nothing new in this run') }}
+{% endif %}
+{{ k.run_facts(ctx, ctx.report) }}
+{% endif %}

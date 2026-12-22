@@ -455,7 +455,7 @@ def _env_number(
         raise ModelConfigurationError(f"{name} must be a number") from exc
 
 
-# Keys of the optional settings file (written by the platform's Setup page) and the
+# Keys of the optional settings file (written by the platform's Connections page) and the
 # environment variables they stand for. The file wins over the environment, so a
 # change saved in the interface applies to the next run without a restart.
 SETTINGS_FILE_KEYS: dict[str, str] = {

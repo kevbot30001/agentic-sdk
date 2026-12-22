@@ -1,0 +1,11 @@
+{% import "kit.html" as k %}
+{% if report %}
+<div class="lead"><span class="big">{{ items | length }}</span><span>{{ 'item' if items | length == 1 else 'items' }} in {{ report.envelope.title }}</span></div>
+<ul class="pk">{% for item in shown %}
+{% set f = item.service_fields %}
+<li><a class="lk t" href="{{ ctx.url(run=report.run_id) }}#p-{{ report.envelope.items.index(item) + 1 }}">{{ item.title }}</a>{{ k.score(f.relevance_score if f.relevance_score is defined else (f.fit or {}).get('score')) }}<p>{{ item.relevance }}</p></li>
+{% endfor %}</ul>
+<div class="wf"><a href="{{ ctx.url(run=report.run_id) }}">Open the report</a><span>{{ k.when(ctx, report.started_at) }}</span></div>
+{% else %}
+<p class="mut">{{ 'Nothing found yet.' if ctx.runs else 'No report yet. Start a run to get the first one.' }}</p>
+{% endif %}

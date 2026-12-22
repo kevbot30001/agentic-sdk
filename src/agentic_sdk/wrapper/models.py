@@ -10,6 +10,7 @@ from ..contracts.report import ReportEnvelope
 from ..contracts.run import ExecutionLimits, RunProgress, RunResult
 
 if TYPE_CHECKING:
+    from ..ui import ServiceUI
     from .store import AgentRunStore
 
 
@@ -26,6 +27,7 @@ class AgentSpec:
     title: str | None = None
     description: str | None = None
     config_example: dict[str, Any] | None = None
+    ui: ServiceUI | None = None
 
     def manifest(self) -> Manifest:
         return Manifest(
@@ -40,6 +42,7 @@ class AgentSpec:
             title=self.title,
             description=self.description,
             config_example=self.config_example,
+            ui=self.ui.describe() if self.ui is not None else None,
         )
 
 

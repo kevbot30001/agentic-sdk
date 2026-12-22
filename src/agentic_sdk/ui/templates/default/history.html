@@ -1,0 +1,10 @@
+{% import "kit.html" as k %}
+<div class="hd"><h1>History</h1><span class="mut">Every run that produced a report</span>
+{% if ctx.hidden_runs or ctx.query.hidden %}<div class="end"><a class="btn" href="{{ ctx.url(hidden=none if ctx.query.hidden else 1) }}" data-swap>{{ 'Hide hidden runs' if ctx.query.hidden else 'Show ' ~ ctx.hidden_runs ~ ' hidden' }}</a></div>{% endif %}</div>
+{% if ctx.runs %}
+<div class="box"><table><thead><tr><th>Run</th><th>Report</th><th class="num">Items</th><th class="hide"></th></tr></thead><tbody>
+{% for run in ctx.runs %}
+<tr{{ ' class="dim"' | safe if run.hidden }}><td><a class="lk t" href="{{ ctx.url('latest', run=run.run_id) }}">{{ k.when(ctx, run.started_at) }}</a></td><td>{{ run.title }} {{ k.outcome(run.outcome) }}</td><td class="num">{{ run.items }}</td><td class="hide num">{{ k.hide_button(ctx, run.report_id, run.hidden, ctx.here) }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}{{ k.empty('No reports yet') }}{% endif %}

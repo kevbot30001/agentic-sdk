@@ -1,0 +1,18 @@
+{% import "kit.html" as k %}
+{% macro show(value) %}
+{% if value is mapping %}{% for key, inner in value.items() %}<div><span class="mut">{{ key.replace('_', ' ') }}</span> {{ inner }}</div>{% endfor %}
+{% elif value is string or value is number or value is none %}{{ value if value is not none and value != '' else '—' }}
+{% else %}{% for entry in value[:12] %}<div>{{ entry.name or entry.title or entry if entry is mapping else entry }}</div>{% else %}—{% endfor %}{% if value | length > 12 %}<div class="mut">and {{ value | length - 12 }} more</div>{% endif %}{% endif %}
+{% endmacro %}
+<div class="hd"><h1>Profile</h1><span class="mut">Checked against this service's configuration schema before it is saved</span><div class="end"><a class="btn pri" href="{{ ctx.url('profile', as_='yaml') }}">Edit as YAML</a></div></div>
+{% if ctx.config %}
+<div class="box"><table class="kv"><tbody>
+{% for section, values in ctx.config.items() %}
+{% if values is mapping %}
+<tr class="grow"><td colspan="2">{{ section.replace('_', ' ') | capitalize }}</td></tr>
+{% for key, value in values.items() %}<tr><td>{{ key.replace('_', ' ') | capitalize }}</td><td>{{ show(value) }}</td></tr>{% endfor %}
+{% else %}<tr><td>{{ section.replace('_', ' ') | capitalize }}</td><td>{{ show(values) }}</td></tr>{% endif %}
+{% endfor %}
+</tbody></table></div>
+{% else %}{{ k.empty('No configuration yet', 'This service runs with its defaults.') }}{% endif %}
+<div class="sch">{{ k.schedule(ctx) }}</div>

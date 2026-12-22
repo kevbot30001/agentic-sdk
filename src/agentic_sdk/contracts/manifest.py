@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import Field, model_validator
 
 from .common import CONTRACT_VERSION, REPORT_SCHEMA_VERSION, AgentModel
+from .ui import UiDescription
 
 
 class Capabilities(AgentModel):
@@ -29,6 +30,8 @@ class Manifest(AgentModel):
     title: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=500)
     config_example: dict[str, Any] | None = None
+    # Optional: the agent's own pages. Without it the platform shows a default workspace.
+    ui: UiDescription | None = None
 
     @model_validator(mode="after")
     def _operations_are_consistent(self) -> Manifest:
@@ -37,6 +40,8 @@ class Manifest(AgentModel):
             raise ValueError("supported_operations must not contain duplicates")
         if set(operations) != set(self.operation_input_schemas):
             raise ValueError("operation_input_schemas keys must match supported_operations exactly")
+        if self.ui is not None and self.ui.primary_operation not in {None, *operations}:
+            raise ValueError("ui.primary_operation must be a supported operation")
         if self.config_example is not None:
             from jsonschema import Draft202012Validator
 
