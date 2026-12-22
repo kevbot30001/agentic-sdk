@@ -87,10 +87,11 @@ class ModelSettings:
     model: str
     api_style: str = "chat_completions"
     api_key: str | None = None
-    timeout_seconds: float = 60.0
+    timeout_seconds: float = 180.0
     max_retries: int = 2
     concurrency_limit: int = 4
     response_format: str = "json_object"
+    reasoning_effort: str | None = None
 
 
 class StructuredModel(Protocol):
@@ -104,6 +105,7 @@ class StructuredModel(Protocol):
         schema: type[T] | dict[str, Any],
         temperature: float = 0.0,
         max_output_tokens: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> Any: ...
 
     async def aclose(self) -> None: ...
@@ -174,6 +176,11 @@ def parse_json_content(content: str) -> Any:
 
 def _validate_payload[T](schema: type[T] | dict[str, Any], payload: Any) -> Any:
     if isinstance(schema, type) and issubclass(schema, BaseModel):
+        # Some Responses-compatible models return the judgments array directly
+        # despite being asked for {"judgments": [...]}. Keep the batch schema's
+        # per-item validation; do not coerce unrelated model responses.
+        if isinstance(payload, list) and set(schema.model_fields) == {"judgments"}:
+            payload = {"judgments": payload}
         return schema.model_validate(payload)
     Draft202012Validator(schema).validate(payload)
     return payload
@@ -235,7 +242,9 @@ class OpenAIChatModel:
         schema: type[T] | dict[str, Any],
         temperature: float = 0.0,
         max_output_tokens: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> Any:
+        effort = reasoning_effort or self.settings.reasoning_effort
         messages: list[dict[str, str]] = [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
@@ -249,6 +258,8 @@ class OpenAIChatModel:
                     body["max_output_tokens"] = max_output_tokens
                 if self.settings.response_format == "json_object":
                     body["text"] = {"format": {"type": "json_object"}}
+                if effort:
+                    body["reasoning"] = {"effort": effort}
             else:
                 body = {
                     "model": self.settings.model,
@@ -259,6 +270,8 @@ class OpenAIChatModel:
                     body["max_tokens"] = max_output_tokens
                 if self.settings.response_format == "json_object":
                     body["response_format"] = {"type": "json_object"}
+                if effort:
+                    body["reasoning_effort"] = effort
             if self.settings.response_format not in {"json_object", "none"}:
                 raise ModelConfigurationError("response_format must be 'json_object' or 'none'")
 
@@ -414,16 +427,15 @@ class OpenAIChatModel:
         error: str | None = None,
     ) -> None:
         logger.info(
-            "model call",
-            extra={
-                "model": self.settings.model,
-                "attempt": attempt + 1,
-                "status": status,
-                "latency_ms": round(latency_seconds * 1000, 1),
-                "prompt_tokens": prompt_tokens,
-                "completion_tokens": completion_tokens,
-                "error": error,
-            },
+            "model call model=%s attempt=%d status=%s latency_ms=%.1f "
+            "prompt_tokens=%s completion_tokens=%s error=%s",
+            self.settings.model,
+            attempt + 1,
+            status,
+            round(latency_seconds * 1000, 1),
+            prompt_tokens,
+            completion_tokens,
+            error,
         )
 
 
@@ -441,6 +453,68 @@ def _env_number(
         return cast(raw)
     except ValueError as exc:
         raise ModelConfigurationError(f"{name} must be a number") from exc
+
+
+# Keys of the optional settings file (written by the platform's Setup page) and the
+# environment variables they stand for. The file wins over the environment, so a
+# change saved in the interface applies to the next run without a restart.
+SETTINGS_FILE_KEYS: dict[str, str] = {
+    "base_url": "AGENTIC_MODEL_BASE_URL",
+    "model": "AGENTIC_MODEL_NAME",
+    "api_style": "AGENTIC_MODEL_API_STYLE",
+    "response_format": "AGENTIC_MODEL_RESPONSE_FORMAT",
+    "timeout_seconds": "AGENTIC_MODEL_TIMEOUT_SECONDS",
+    "max_retries": "AGENTIC_MODEL_MAX_RETRIES",
+    "concurrency": "AGENTIC_MODEL_CONCURRENCY",
+    "reasoning_effort": "AGENTIC_MODEL_REASONING_EFFORT",
+    "embedding_model": "AGENTIC_EMBEDDING_MODEL",
+    "embedding_base_url": "AGENTIC_EMBEDDING_BASE_URL",
+    "embedding_batch_size": "AGENTIC_EMBEDDING_BATCH_SIZE",
+    "embedding_concurrency": "AGENTIC_EMBEDDING_CONCURRENCY",
+    "embedding_timeout_seconds": "AGENTIC_EMBEDDING_TIMEOUT_SECONDS",
+}
+
+
+def read_settings_file(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The JSON settings file named by AGENTIC_MODEL_SETTINGS_FILE ({} if absent)."""
+    source = env if env is not None else os.environ
+    path = source.get("AGENTIC_MODEL_SETTINGS_FILE", "").strip()
+    if not path:
+        return {}
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise ModelConfigurationError(f"could not read model settings file {path}") from exc
+    try:
+        data = json.loads(raw) if raw.strip() else {}
+    except ValueError as exc:
+        raise ModelConfigurationError(f"model settings file {path} is not valid JSON") from exc
+    return data if isinstance(data, dict) else {}
+
+
+def effective_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The environment with the settings file applied on top of it."""
+    source = dict(env if env is not None else os.environ)
+    for key, value in read_settings_file(source).items():
+        name = SETTINGS_FILE_KEYS.get(key)
+        if name is None or value is None:
+            continue
+        source[name] = str(value).strip()
+    return source
+
+
+def model_option(key: str, env_name: str, default: str) -> str:
+    """An agent-specific model knob: settings file key, then env variable, then default.
+
+    Used for options such as reasoning effort per stage (``quick_effort`` /
+    ``thorough_effort``) that only some agents read.
+    """
+    value = read_settings_file().get(key)
+    if value is not None and str(value).strip():
+        return str(value).strip()
+    return os.environ.get(env_name, default).strip() or default
 
 
 def load_api_key_from_env(env: Mapping[str, str]) -> str | None:
@@ -461,7 +535,7 @@ def settings_from_env(
     base_url: str | None = None,
     model: str | None = None,
 ) -> ModelSettings:
-    source = env if env is not None else os.environ
+    source = effective_env(env)
     provider_config: dict[str, Any] = {}
     config_file = source.get("AGENTIC_MODEL_CONFIG_FILE", "").strip()
     if config_file:
@@ -499,11 +573,12 @@ def settings_from_env(
         or "chat_completions",
         api_key=api_key,
         timeout_seconds=float(
-            _env_number(source, "AGENTIC_MODEL_TIMEOUT_SECONDS", 60.0, cast=float)
+            _env_number(source, "AGENTIC_MODEL_TIMEOUT_SECONDS", 180.0, cast=float)
         ),
         max_retries=int(_env_number(source, "AGENTIC_MODEL_MAX_RETRIES", 2, cast=int)),
         concurrency_limit=int(_env_number(source, "AGENTIC_MODEL_CONCURRENCY", 4, cast=int)),
         response_format=response_format,
+        reasoning_effort=(source.get("AGENTIC_MODEL_REASONING_EFFORT", "").strip() or None),
     )
 
 
@@ -515,3 +590,138 @@ def create_model_client_from_env(
 ) -> OpenAIChatModel:
     settings = settings_from_env(environ)
     return OpenAIChatModel(settings, budget, transport=transport)
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingSettings:
+    base_url: str
+    model: str
+    api_key: str | None = None
+    timeout_seconds: float = 60.0
+    max_retries: int = 2
+    batch_size: int = 16
+    concurrency_limit: int = 4
+
+
+class OpenAIEmbeddingModel:
+    """Minimal `POST {base_url}/embeddings` client.
+
+    Embedding calls are cheap retrieval primitives, so they are bounded by batch
+    size, concurrency, and retries rather than by the run's model-call budget.
+    """
+
+    def __init__(
+        self,
+        settings: EmbeddingSettings,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Any = asyncio.sleep,
+    ) -> None:
+        if settings.batch_size < 1 or settings.concurrency_limit < 1:
+            raise ModelConfigurationError("embedding batch size and concurrency must be >= 1")
+        self.settings = settings
+        self.model_id = settings.model
+        self.usage = ModelUsage()
+        self._sleep = sleep
+        self._semaphore = asyncio.Semaphore(settings.concurrency_limit)
+        headers = {"Content-Type": "application/json"}
+        if settings.api_key:
+            headers["Authorization"] = f"Bearer {settings.api_key}"
+        self._client = httpx.AsyncClient(
+            headers=headers,
+            timeout=httpx.Timeout(settings.timeout_seconds),
+            transport=transport,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts in order; raises ModelRequestError/ModelResponseError on failure."""
+        if not texts:
+            return []
+        size = self.settings.batch_size
+        batches = [texts[index : index + size] for index in range(0, len(texts), size)]
+        results = await asyncio.gather(*(self._embed_batch(batch) for batch in batches))
+        return [vector for batch in results for vector in batch]
+
+    async def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        url = self.settings.base_url.rstrip("/") + "/embeddings"
+        body = {"model": self.settings.model, "input": texts}
+        last_error: Exception | None = None
+        for attempt in range(self.settings.max_retries + 1):
+            started = time.perf_counter()
+            try:
+                async with self._semaphore:
+                    response = await self._client.post(url, json=body)
+            except httpx.HTTPError as exc:
+                last_error = ModelRequestError(
+                    f"embedding request failed: {exc.__class__.__name__}", retryable=True
+                )
+            else:
+                self.usage.calls += 1
+                self.usage.total_latency_ms += (time.perf_counter() - started) * 1000
+                status = response.status_code
+                if status == 429 or status >= 500:
+                    last_error = ModelRequestError(
+                        f"embedding endpoint returned HTTP {status}",
+                        retryable=True,
+                        status_code=status,
+                    )
+                elif status >= 400:
+                    raise ModelRequestError(
+                        f"embedding endpoint rejected the request (HTTP {status}): "
+                        f"{response.text[:300]}",
+                        retryable=False,
+                        status_code=status,
+                    )
+                else:
+                    try:
+                        payload = response.json()
+                        data = sorted(payload["data"], key=lambda entry: entry.get("index", 0))
+                        vectors = [[float(value) for value in entry["embedding"]] for entry in data]
+                    except (ValueError, KeyError, TypeError) as exc:
+                        raise ModelResponseError("embedding response is malformed") from exc
+                    if len(vectors) != len(texts):
+                        raise ModelResponseError(
+                            f"embedding response has {len(vectors)} vectors for {len(texts)} inputs"
+                        )
+                    usage = payload.get("usage") if isinstance(payload, dict) else None
+                    if isinstance(usage, dict) and isinstance(usage.get("prompt_tokens"), int):
+                        self.usage.prompt_tokens += usage["prompt_tokens"]
+                    return vectors
+            if attempt < self.settings.max_retries:
+                await self._sleep(min(30.0, 0.5 * (2**attempt)))
+        raise last_error or ModelRequestError("embedding request failed", retryable=True)
+
+
+def embedding_settings_from_env(env: Mapping[str, str] | None = None) -> EmbeddingSettings | None:
+    """Return embedding settings, or None when AGENTIC_EMBEDDING_MODEL is unset."""
+    source = effective_env(env)
+    model = source.get("AGENTIC_EMBEDDING_MODEL", "").strip()
+    if not model:
+        return None
+    chat = settings_from_env(source)
+    base_url = source.get("AGENTIC_EMBEDDING_BASE_URL", "").strip() or chat.base_url
+    return EmbeddingSettings(
+        base_url=base_url,
+        model=model,
+        api_key=chat.api_key,
+        timeout_seconds=float(
+            _env_number(source, "AGENTIC_EMBEDDING_TIMEOUT_SECONDS", 60.0, cast=float)
+        ),
+        max_retries=int(_env_number(source, "AGENTIC_EMBEDDING_MAX_RETRIES", 2, cast=int)),
+        batch_size=int(_env_number(source, "AGENTIC_EMBEDDING_BATCH_SIZE", 16, cast=int)),
+        concurrency_limit=int(_env_number(source, "AGENTIC_EMBEDDING_CONCURRENCY", 4, cast=int)),
+    )
+
+
+def create_embedding_client_from_env(
+    *,
+    environ: Mapping[str, str] | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> OpenAIEmbeddingModel | None:
+    settings = embedding_settings_from_env(environ)
+    if settings is None:
+        return None
+    return OpenAIEmbeddingModel(settings, transport=transport)

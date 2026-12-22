@@ -1,4 +1,5 @@
 from .adapter import (
+    EmbeddingSettings,
     ModelBudget,
     ModelCallBudgetExceeded,
     ModelConfigurationError,
@@ -8,13 +9,23 @@ from .adapter import (
     ModelSettings,
     ModelUsage,
     OpenAIChatModel,
+    OpenAIEmbeddingModel,
     StructuredModel,
+    create_embedding_client_from_env,
     create_model_client_from_env,
+    effective_env,
+    embedding_settings_from_env,
+    model_option,
     parse_json_content,
+    read_settings_file,
     settings_from_env,
 )
 
 __all__ = [
+    "EmbeddingSettings",
+    "OpenAIEmbeddingModel",
+    "create_embedding_client_from_env",
+    "embedding_settings_from_env",
     "ModelBudget",
     "ModelCallBudgetExceeded",
     "ModelConfigurationError",
@@ -28,4 +39,7 @@ __all__ = [
     "create_model_client_from_env",
     "parse_json_content",
     "settings_from_env",
+    "effective_env",
+    "model_option",
+    "read_settings_file",
 ]
