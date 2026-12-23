@@ -4,7 +4,7 @@ Shared contracts, agent wrapper, report validation, and model adapter for
 the Agentic platform. Agent services import this package so their HTTP surface,
 report format, and error semantics stay identical.
 
-## What exists in this scaffold
+## What it holds
 
 - **Contract models and JSON Schema generation** (`agentic_sdk.contracts`):
   - Standard agent manifest, configuration validation, run submission/status,
@@ -33,22 +33,16 @@ report format, and error semantics stay identical.
 - **Dummy agent** (`agentic_sdk.demo.dummy_agent`):
   - Fixed valid report, no external calls, usable for platform plumbing tests.
 - **Pages** (`agentic_sdk.ui`): an agent can draw its own workspace, Today tile and
-  Markdown export with a shared kit; the platform frames and cleans them. See
+  Markdown export with a shared kit, and write its Telegram recap; the platform frames and cleans them. See
   `docs/ui.md`.
 - **Model adapter**: bounded OpenAI-compatible Chat Completions or Responses
   calls with JSON validation, retry/concurrency limits, and usage tracking.
-  It can read an existing provider TOML config such as SoCLaaS; the intended
-  endpoint still needs a credentialed compatibility probe.
+  It can read an existing provider TOML config such as SoCLaaS.
 
-## What is planned, not implemented here
+## Limits
 
-- A credentialed compatibility probe of the intended model endpoint.
-- Versioned migrations for the wrapper store. The scaffold currently creates its
-  SQLAlchemy metadata directly; the deployment target is PostgreSQL.
-- Bounded repair attempts for report validation failures. Validation failures
-  currently end the run as `failed` with `contract_validation_failed`.
-- Endpoint authentication. Agent APIs must remain on the private deployment
-  network and are not exposed through Caddy.
+- The wrapper creates its tables itself (`create_all`) and has no versioned migrations.
+- Agent APIs have no authentication: keep them on the private network.
 
 ## Local commands
 
